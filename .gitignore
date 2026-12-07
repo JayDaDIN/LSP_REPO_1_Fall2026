@@ -16,3 +16,6 @@ target/
 .classpath
 .project
 .settings/
+
+# Project deliverable: the cloud architecture PDF must be committed
+!project/CloudArchitecture.pdf

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Architecture – Campus Event Registration System</title>
+<style>
+  @page { size: Letter; margin: 0.55in 0.65in; }
+  body { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 10pt; line-height: 1.35; color: #1a1a1a; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 2pt; }
+  .sub { color: #555; margin: 0 0 12pt; font-size: 10pt; }
+  h2 { font-size: 11.5pt; margin: 9pt 0 3pt; color: #0b3d6b; border-bottom: 1px solid #c9d6e3; padding-bottom: 2pt; }
+  p { margin: 0 0 6pt; }
+  ul { margin: 0 0 6pt; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 9.5pt; }
+  th, td { border: 1px solid #c9d6e3; padding: 3pt 6pt; text-align: left; vertical-align: top; }
+  th { background: #eef3f8; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; }
+  figure { margin: 6pt 0 10pt; page-break-inside: avoid; }
+  figcaption { font-size: 9pt; color: #555; text-align: center; margin-top: 3pt; }
+  .keep { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>Cloud Architecture: Campus Event Registration System</h1>
+<p class="sub">LSP Semester Project &middot; Cloud provider: Amazon Web Services (AWS) &middot; Deployment is described, not performed</p>
+
+<p>The Java application manages university events, attendees, and registrations. Its business rules live in three
+service classes (<code>EventService</code>, <code>AttendeeService</code>, <code>RegistrationService</code>), and all
+data access goes through three repository interfaces. This split makes the cloud move straightforward. The services
+become the code inside serverless functions. The in-memory repositories are swapped for DynamoDB-backed classes that
+implement the same interfaces, so no business logic changes.</p>
+
+<figure>
+<svg viewBox="0 0 780 462" width="88%" style="display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3a4a5c"/>
+    </marker>
+  </defs>
+  <style>
+    .box { fill: #ffffff; stroke: #3a4a5c; stroke-width: 1.4; }
+    .svc { fill: #fff4e5; stroke: #d98200; stroke-width: 1.4; }
+    .data { fill: #e8f1fb; stroke: #2f6db5; stroke-width: 1.4; }
+    .ops { fill: #eef7ee; stroke: #3c8c3c; stroke-width: 1.4; }
+    .sec { fill: #fbeef0; stroke: #b5374a; stroke-width: 1.4; }
+    .inner { fill: #ffffff; stroke: #b9c4cf; stroke-width: 1; }
+    .t { font-size: 12.5px; font-weight: 600; fill: #1a1a1a; text-anchor: middle; }
+    .s { font-size: 10.5px; fill: #444; text-anchor: middle; }
+    .l { font-size: 10px; fill: #3a4a5c; }
+    .line { stroke: #3a4a5c; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+    .dash { stroke-dasharray: 4 3; }
+  </style>
+
+  <!-- Region boundary -->
+  <rect x="150" y="14" width="622" height="440" rx="8" fill="#fafbfc" stroke="#8a99a8" stroke-dasharray="6 4"/>
+  <text x="162" y="32" class="l" font-weight="600">AWS Region us-east-1 (N. Virginia), services spread across multiple Availability Zones</text>
+
+  <!-- Users -->
+  <rect x="10" y="168" width="112" height="88" rx="8" class="box"/>
+  <text x="66" y="200" class="t">Users</text>
+  <text x="66" y="217" class="s">Student Affairs staff</text>
+  <text x="66" y="231" class="s">and students</text>
+  <text x="66" y="245" class="s">(web browser)</text>
+
+  <!-- CloudFront + WAF -->
+  <rect x="175" y="50" width="152" height="56" rx="6" class="sec"/>
+  <text x="251" y="74" class="t">Amazon CloudFront</text>
+  <text x="251" y="91" class="s">CDN + AWS WAF, HTTPS only</text>
+
+  <!-- S3 -->
+  <rect x="395" y="50" width="180" height="56" rx="6" class="data"/>
+  <text x="485" y="74" class="t">Amazon S3</text>
+  <text x="485" y="91" class="s">static web front end (private)</text>
+
+  <!-- API Gateway -->
+  <rect x="175" y="182" width="152" height="58" rx="6" class="svc"/>
+  <text x="251" y="206" class="t">Amazon API Gateway</text>
+  <text x="251" y="223" class="s">HTTPS REST API, throttling</text>
+
+  <!-- Cognito -->
+  <rect x="175" y="314" width="152" height="56" rx="6" class="sec"/>
+  <text x="251" y="338" class="t">Amazon Cognito</text>
+  <text x="251" y="355" class="s">user pool, Admin group</text>
+
+  <!-- Lambda -->
+  <rect x="395" y="146" width="180" height="128" rx="6" class="svc"/>
+  <text x="485" y="166" class="t">AWS Lambda (Java 21)</text>
+  <rect x="408" y="176" width="154" height="24" rx="4" class="inner"/>
+  <text x="485" y="192" class="s">Event function</text>
+  <rect x="408" y="206" width="154" height="24" rx="4" class="inner"/>
+  <text x="485" y="222" class="s">Attendee function</text>
+  <rect x="408" y="236" width="154" height="24" rx="4" class="inner"/>
+  <text x="485" y="252" class="s">Registration function</text>
+
+  <!-- DynamoDB -->
+  <rect x="624" y="146" width="138" height="128" rx="6" class="data"/>
+  <text x="693" y="166" class="t">Amazon DynamoDB</text>
+  <rect x="636" y="176" width="114" height="24" rx="4" class="inner"/>
+  <text x="693" y="192" class="s">Events</text>
+  <rect x="636" y="206" width="114" height="24" rx="4" class="inner"/>
+  <text x="693" y="222" class="s">Attendees</text>
+  <rect x="636" y="236" width="114" height="24" rx="4" class="inner"/>
+  <text x="693" y="252" class="s">Registrations</text>
+
+  <!-- CloudWatch -->
+  <rect x="395" y="334" width="180" height="58" rx="6" class="ops"/>
+  <text x="485" y="357" class="t">Amazon CloudWatch</text>
+  <text x="485" y="374" class="s">logs, metrics, alarms, X-Ray</text>
+
+  <!-- SNS -->
+  <rect x="624" y="334" width="138" height="58" rx="6" class="ops"/>
+  <text x="693" y="357" class="t">Amazon SNS</text>
+  <text x="693" y="374" class="s">alert email to admins</text>
+
+  <!-- Arrows -->
+  <path d="M122,186 L175,90" class="line"/>
+  <text x="141" y="138" class="l" text-anchor="end">1 load site</text>
+  <path d="M327,78 L395,78" class="line"/>
+  <text x="333" y="72" class="l">cached</text>
+  <path d="M122,244 L175,336" class="line"/>
+  <text x="146" y="300" class="l" text-anchor="end">2 sign in</text>
+  <path d="M122,212 L175,212" class="line"/>
+  <text x="127" y="206" class="l">3 call</text>
+  <path d="M251,240 L251,314" class="line dash"/>
+  <text x="257" y="282" class="l">verify JWT token</text>
+  <path d="M327,212 L395,212" class="line"/>
+  <text x="338" y="206" class="l">invoke</text>
+  <path d="M575,212 L624,212" class="line"/>
+  <text x="599" y="193" class="l" text-anchor="middle">read/</text>
+  <text x="599" y="205" class="l" text-anchor="middle">write</text>
+  <path d="M485,274 L485,334" class="line"/>
+  <text x="491" y="308" class="l">logs, metrics, traces</text>
+  <path d="M575,363 L624,363" class="line"/>
+  <text x="583" y="357" class="l">alarm</text>
+
+  <!-- Footer security note -->
+  <text x="162" y="424" class="l" font-weight="600">Applies to every service:</text>
+  <text x="162" y="440" class="l">IAM least-privilege roles per function &#183; KMS encryption at rest &#183; TLS in transit &#183; Secrets Manager for any third-party keys</text>
+</svg>
+<figcaption>Figure 1. Request flow. (1) The browser loads the web front end through CloudFront. (2) The user signs in with Cognito and
+receives a token. (3) The browser calls API Gateway with that token, and API Gateway invokes a Java Lambda function that reads and
+writes DynamoDB.</figcaption>
+</figure>
+
+<div class="keep">
+<table>
+  <tr><th>Java component (in this repository)</th><th>Cloud counterpart</th></tr>
+  <tr><td><code>EventService</code>, <code>AttendeeService</code>, <code>RegistrationService</code></td><td>Code inside three Lambda functions, one per service; a thin handler class turns each API request into a service call</td></tr>
+  <tr><td><code>EventRepository</code>, <code>AttendeeRepository</code>, <code>RegistrationRepository</code> (interfaces)</td><td>Unchanged; new <code>DynamoDb…Repository</code> classes implement them in place of the <code>InMemory…</code> classes</td></tr>
+  <tr><td>Custom exceptions (<code>EventSystemException</code> subclasses)</td><td>Mapped to HTTP 4xx responses, for example <code>EventNotFoundException</code>&nbsp;&rarr;&nbsp;404 and <code>EventFullException</code>&nbsp;&rarr;&nbsp;409</td></tr>
+  <tr><td>Injected <code>java.time.Clock</code></td><td>The system clock in production; still fixed in unit tests</td></tr>
+</table>
+</div>
+
+<h2>1. Cloud provider: AWS, and why</h2>
+<p>I chose AWS because its serverless services (Lambda, API Gateway, DynamoDB, Cognito) fit this workload, and because
+they run fully managed with built-in redundancy. AWS also has first-class Java support: Lambda offers a managed Java 21 runtime, and
+SnapStart reduces Java cold-start time. The us-east-1 region is geographically close to Howard's campus in Washington,
+D.C., which keeps latency low. Azure or Google Cloud could host the same design. The decision was based on fit, not on
+features that only AWS has.</p>
+
+<h2>2. Where the Java application runs: AWS Lambda</h2>
+<p>The services run in <b>AWS Lambda</b>, packaged as three functions (Event, Attendee, Registration) that match the
+three service classes. I chose serverless over a virtual machine (EC2) or a platform service (Elastic Beanstalk)
+because event registration is <i>bursty</i>. Traffic is near zero most of the day, then spikes when a popular event
+such as Homecoming opens registration. Lambda runs code only when a request arrives and bills per request and per
+millisecond of run time, so idle hours cost almost nothing. There are also no operating systems to patch. The
+trade-off is Java cold-start latency, which SnapStart addresses. Lambda's 15-minute execution limit does not matter
+here, because every operation finishes in milliseconds.</p>
+
+<h2>3. Where the data is stored: Amazon DynamoDB</h2>
+<p>Data lives in <b>Amazon DynamoDB</b>, a managed NoSQL database, in three tables keyed by the same identifiers the
+Java code uses: <code>Events</code> (key <code>eventId</code>), <code>Attendees</code> (key <code>attendeeId</code>),
+and <code>Registrations</code> (key <code>registrationId</code>). Two secondary indexes, on <code>eventId</code> and
+on <code>attendeeId</code>, serve the two required queries: "attendees for an event" and "events for an attendee."
+DynamoDB fits because every access pattern is a lookup by key. It needs no database server, it scales automatically,
+and it uses IAM for access, so there is no database password to manage.</p>
+<p>DynamoDB also covers a gap the in-memory version does not handle: concurrent registrations. When two students
+request the last seat at the same moment, the cloud repository uses a DynamoDB <i>transactional conditional
+write</i>. In one atomic step it increments the event's active-registration count only if the count is below capacity
+and the status is OPEN. It also writes a unique <code>eventId#attendeeId</code> item that fails if the attendee is
+already registered. This way the "capacity never exceeded" and "no duplicate registration" rules still hold when
+many functions run at once.</p>
+
+<h2>4. How users access the application</h2>
+<p>Users interact through a browser-based front end stored in a private <b>S3</b> bucket and delivered by
+<b>CloudFront</b>, a content delivery network. CloudFront serves the site over HTTPS and caches it. On sign-in,
+<b>Cognito</b> authenticates the user and returns a signed JSON Web Token (JWT). Each action, such as "register for
+event E1," becomes an HTTPS call to <b>API Gateway</b> that carries the token. API Gateway checks the token with
+Cognito, rejects invalid callers before any code runs, and invokes the matching Lambda function. The function calls
+the service method, which reads or writes DynamoDB, and the result returns to the browser as JSON. A custom exception
+becomes a clear error response, such as HTTP 409 "Event E1 has reached its capacity."</p>
+
+<h2>5. Security</h2>
+<ul>
+  <li><b>Authentication and authorization.</b> Cognito handles sign-in, password policy, and optional multi-factor
+  authentication. Student Affairs staff belong to an <code>EventAdmins</code> group. Only that group may create,
+  update, close, or cancel events, which meets the requirement that "authorized users" create events. API Gateway
+  checks the token, and the function checks the group claim. Students may register or cancel only for their own
+  attendee record.</li>
+  <li><b>Least privilege.</b> Each Lambda function runs under its own IAM role, which may touch only the tables it
+  needs. For example, the Attendee function cannot write to Registrations. People get no direct database access.</li>
+  <li><b>Encryption.</b> All traffic uses TLS (HTTPS). DynamoDB and S3 encrypt data at rest with AWS KMS keys. The S3
+  bucket blocks public access and can be read only through CloudFront.</li>
+  <li><b>Secrets.</b> Because DynamoDB uses IAM roles, the code holds no database credentials. Any third-party secret,
+  such as an email-service API key for registration confirmations, goes in <b>AWS Secrets Manager</b>, never in source
+  code or the Git repository.</li>
+  <li><b>Edge protection.</b> AWS WAF on CloudFront blocks common web attacks, and API Gateway throttling limits abusive
+  request rates.</li>
+</ul>
+
+<h2>6. Monitoring health, errors, and logs</h2>
+<p>Lambda sends every log line to <b>CloudWatch Logs</b> automatically. The handlers log expected business errors
+(the custom exceptions) at WARN level. Unexpected exceptions are logged at ERROR level with a stack trace and return
+HTTP 500. <b>CloudWatch metrics</b> track Lambda errors, duration, and throttles, plus API Gateway 4xx and 5xx rates
+and latency. <b>CloudWatch alarms</b>, for example "5xx rate above 1% for 5 minutes," notify administrators by email
+through <b>Amazon SNS</b>. <b>AWS X-Ray</b> traces each request through API Gateway, Lambda, and DynamoDB, which
+shows where a slow or failing request spends its time. A CloudWatch dashboard gives a one-page health view.</p>
+
+<h2>7. Handling increased demand</h2>
+<p>Every layer scales automatically, with no capacity planning. API Gateway and CloudFront handle large request
+volumes as managed services. Lambda starts more copies of a function as concurrent requests rise. DynamoDB in
+on-demand mode adjusts its read and write capacity to traffic. During a registration rush, the main risks are hitting
+the account's Lambda concurrency limit and Java cold starts. SnapStart, a reserved concurrency setting for the
+Registration function, and API Gateway throttling address both. Throttling makes a flood of requests slow down
+cleanly instead of overloading the system. CloudFront caching keeps front-end traffic away from the API entirely.</p>
+
+<h2>8. What happens if an application server fails</h2>
+<p>There are no application servers to manage. AWS runs Lambda across several Availability Zones (separate data
+centers) in the region. If one execution environment crashes, only the request it was handling fails. The browser
+retries, and the next request runs in a fresh environment, possibly in a different Availability Zone. Retries are
+safe because the conditional write in Section 3 rejects a repeated registration instead of creating a duplicate.
+DynamoDB stores every item in three Availability Zones, so losing a data center loses no data. Point-in-time
+recovery allows restoring a table after accidental deletion or corruption. A full regional outage is the remaining
+risk. DynamoDB Global Tables with a standby deployment in a second region would cover it, but for a campus
+application that extra cost is probably not justified.</p>
+
+<h2>9. Monthly operating cost factors</h2>
+<p>Costs follow usage, so the main factor is traffic volume, not reserved hardware:</p>
+<ul>
+  <li><b>Lambda:</b> number of requests, and run time multiplied by memory size. More memory costs more per
+  millisecond but often makes Java run faster.</li>
+  <li><b>API Gateway:</b> charged per million API calls.</li>
+  <li><b>DynamoDB:</b> on-demand read and write requests, stored data, and backups (point-in-time recovery).</li>
+  <li><b>Cognito:</b> monthly active users who sign in.</li>
+  <li><b>CloudFront and S3:</b> data transferred to users, plus a small amount of storage.</li>
+  <li><b>CloudWatch:</b> log volume and how long logs are kept. This can grow unexpectedly, so logs get a 30-day
+  retention policy.</li>
+  <li><b>Fixed items:</b> AWS WAF rules and Secrets Manager secrets carry small monthly fees whether or not the system
+  is used.</li>
+</ul>
+<p>At campus scale (a few thousand users and a few hundred events per semester), many of these usage-based charges
+are likely to fall within the AWS Free Tier. The fixed items would then make up most of the bill. Before launch I would
+estimate the cost with the AWS Pricing Calculator and set an <b>AWS Budgets</b> alert to flag unexpected spending.</p>
+
+</body>
+</html>
